@@ -1,7 +1,5 @@
-import { Record, DataSource, NestTree, Filter } from "./common";
-import { QueryPath } from './utils';
-import { getTheme } from './theme';
-const theme = getTheme();
+import type { Record, DataSource } from './common.js';
+import type { QueryPath } from './utils.js';
 
 interface CuboidNode extends Map<string, CuboidNode | Record> {};
 
@@ -73,26 +71,27 @@ export class Cuboid {
 // todo query path support array
 export class DynamicCube {
   private computeCuboid: (path: QueryPath, measures: string[]) => Promise<DataSource>;
-  private cuboids: Map<string, Cuboid>;
+  private cuboids: Map<string, Promise<Cuboid>>;
   constructor (props: { computeCuboid: (path: QueryPath, measures: string[]) => Promise<DataSource> }) {
     this.computeCuboid = props.computeCuboid;
     this.cuboids = new Map();
   }
   public async getCuboid (dimSet: string[], measures: string[]): Promise<Cuboid> {
-    const key = dimSet.join(';');
-    if (this.cuboids.has(key)) {
-      return this.cuboids.get(key);
-    }
+    const key = JSON.stringify([dimSet, measures]);
+    const cached = this.cuboids.get(key);
+    if (cached) return cached;
+
     const path: QueryPath = dimSet.map(d => {
       return {
         dimCode: d,
         dimValue: '*'
       }
     });
-    const cuboidDataSource = await this.computeCuboid(path, measures);
-    const cuboid = new Cuboid({
-      dimensions: dimSet,
-      dataSource: cuboidDataSource
+    const cuboid = this.computeCuboid(path, measures).then(dataSource => {
+      return new Cuboid({ dimensions: dimSet, dataSource });
+    }).catch(error => {
+      this.cuboids.delete(key);
+      throw error;
     });
     this.cuboids.set(key, cuboid);
     return cuboid;

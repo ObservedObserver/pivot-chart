@@ -1,13 +1,19 @@
 {
   "name": "fast-pivot-table",
-  "version": "0.0.2",
+  "version": "1.0.0",
   "description": "implementation of high performance pivot table in web.",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
   "private": true,
-  "workspaces": ["packages/**"],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "npm run dev --workspace pivot-chart --",
+    "typecheck": "npm run typecheck --workspace pivot-chart --",
+    "build": "npm run build --workspace pivot-chart --",
+    "build:demo": "npm run build:demo --workspace pivot-chart --",
+    "preview": "npm run preview --workspace pivot-chart --"
+  },
+  "workspaces": ["packages/*"],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ObservedObserver/fast-pivot.git"

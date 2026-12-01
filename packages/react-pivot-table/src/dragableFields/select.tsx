@@ -1,4 +1,3 @@
-import React from 'react';
 export interface Option {
   id: string;
   name: string;
@@ -9,7 +8,7 @@ interface SelectProps {
   value: string;
 }
 
-const Select: React.FC<SelectProps> = props => {
+const Select = (props: SelectProps) => {
   const { options = [], onChange, value } = props;
   return <select name="select-com" value={value} onChange={e => {
     onChange(e.target.value);

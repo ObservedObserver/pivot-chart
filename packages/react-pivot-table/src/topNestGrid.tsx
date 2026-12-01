@@ -1,11 +1,12 @@
-import React, { useMemo, ReactNodeArray, useEffect, useRef, ReactNode } from "react";
-import deepcopy from "deepcopy";
-import { useNestTree, transTree2LeafPathList, labelHighlightNode, clearHighlight } from "./utils";
-import { NestTree, Measure } from "./common";
-import ExpandButton from "./components/expandButton";
-import { getTheme } from "./theme";
+import { useMemo, useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { transTree2LeafPathList, labelHighlightNode } from './utils.js';
+import { cloneNestTree, useRenderNestTree } from './nestTree.js';
+import type { NestTree, Measure } from './common.js';
+import ExpandButton from './components/expandButton.js';
+import { getTheme } from './theme.js';
 
 const theme = getTheme();
+const noHighlightedPaths: any[][] = [];
 
 interface TopNestGridProps {
   data: NestTree;
@@ -16,25 +17,6 @@ interface TopNestGridProps {
   defaultExpandedDepth: number;
   showAggregatedNode?: boolean;
   highlightPathList?: any[][];
-}
-
-function dfs(tree: NestTree, defaultExpandedDepth: number, depth: number) {
-  tree.expanded = (depth < defaultExpandedDepth);
-  tree.isHighlight = false;
-  tree.path ? null : (tree.path = []);
-  tree.valuePath ? null : tree.valuePath = [];
-  if (tree.children && tree.children.length > 0) {
-    tree.children.forEach((child, index) => {
-      child.path = [...(tree.path || []), index];
-      child.valuePath = [...(tree.valuePath || []), index]
-      dfs(child, defaultExpandedDepth, depth + 1);
-    });
-  }
-}
-function tree2renderTree(tree: NestTree, defaultExpandedDepth: number) {
-  let renderTree = deepcopy(tree);
-  dfs(renderTree, defaultExpandedDepth, 0);
-  return renderTree;
 }
 
 function getExpandedChildSize(tree: NestTree): number {
@@ -112,8 +94,8 @@ function dfsRender(
   }
 }
 
-const TopNestGrid: React.FC<TopNestGridProps> = props => {
-  let {
+const TopNestGrid = (props: TopNestGridProps) => {
+  const {
     data,
     depth,
     measures,
@@ -121,44 +103,44 @@ const TopNestGrid: React.FC<TopNestGridProps> = props => {
     onExpandChange,
     defaultExpandedDepth,
     showAggregatedNode,
-    highlightPathList = []
+    highlightPathList = noHighlightedPaths
   } = props;
-  const container = useRef<HTMLTableSectionElement>();
-  const { nestTree, setNestTree, repaint } = useNestTree();
-  useEffect(() => {
-    let newTree = tree2renderTree(data, defaultExpandedDepth);
-    setNestTree(newTree);
-  }, [data, defaultExpandedDepth]);
+  const container = useRef<HTMLTableSectionElement>(null);
+  const { nestTree, repaint } = useRenderNestTree(data, defaultExpandedDepth);
+  const highlightedTree = useMemo(() => {
+    if (highlightPathList.length === 0) return nestTree;
+    const tree = cloneNestTree(nestTree);
+    highlightPathList.forEach(path => labelHighlightNode(tree, [], path, 0));
+    return tree;
+  }, [nestTree, highlightPathList]);
+  const notifyExpandChange = useEffectEvent((paths: string[][]) => {
+    onExpandChange?.(paths, highlightedTree);
+  });
+  const notifySizeChange = useEffectEvent((header: HTMLTableSectionElement) => {
+    onSizeChange?.(header.offsetWidth, header.offsetHeight);
+  });
 
   const renderTree = useMemo<ReactNode[][]>(() => {
-    let ans: ReactNode[][] = [];
-    if (nestTree) {
-      clearHighlight(nestTree);
-      highlightPathList.forEach((path) => {
-        labelHighlightNode(nestTree, [], path, 0);
-      });
-      for (let i = 0; i <= depth + 1; i++) ans.push([]);
-      // todo: bad side effect will change nestTree
-      dfsRender(nestTree, measures, 0, ans, showAggregatedNode, repaint);
-    }
-    return ans;
-  }, [nestTree, repaint, measures, showAggregatedNode, highlightPathList]);
+    const rows = Array.from({ length: depth + 2 }, (): ReactNode[] => []);
+    dfsRender(highlightedTree, measures, 0, rows, showAggregatedNode, repaint);
+    return rows;
+  }, [highlightedTree, depth, repaint, measures, showAggregatedNode]);
 
   useEffect(() => {
-    if (onExpandChange) {
-      const lpList = transTree2LeafPathList(nestTree, showAggregatedNode);
-      onExpandChange(lpList, nestTree);
-    }
-    // measures caused by side effect of dfsRender.
-  }, [nestTree, measures, showAggregatedNode]);
+    notifyExpandChange(transTree2LeafPathList(nestTree, showAggregatedNode));
+  }, [nestTree, showAggregatedNode]);
 
-  useEffect(() => {
-    if (onSizeChange) {
-      const width = container.current.offsetWidth;
-      const height = container.current.offsetHeight;
-      onSizeChange(width, height);
-    }
-  });
+  useLayoutEffect(() => {
+    const header = container.current;
+    if (!header) return;
+
+    notifySizeChange(header);
+    if (typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(() => notifySizeChange(header));
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <thead ref={container} style={{ border: "1px solid #000" }}>

@@ -1,4 +1,4 @@
-import { DataSource, Field } from "../../common";
+import type { DataSource, Field } from '../../common.js';
 interface DiscreteScale {
   id: string;
   type: 'discrete';
@@ -20,7 +20,7 @@ export function getVisualScale (facetMatrix: DataSource[][], dimensions: Field[]
     dimensions: dimensions.map(dim => ({
       id: dim.id,
       type: 'discrete',
-      domain: []
+      domain: [] as DiscreteScale['domain']
     })),
     measures: measures.map(mea => ({
       id: mea.id,

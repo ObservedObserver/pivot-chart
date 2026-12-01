@@ -28,14 +28,10 @@ Integrating Pivot-Chart into your data applications is easy, simply import the n
 
 ## Usage
 
-<br />install npm package.<br />
+Install the package in your application.
 
 ```bash
-npm i --save pivot-chart
-
-# or
-
-yarn add pivot-chart
+npm install pivot-chart
 ```
 
 <br />basic usage.<br />
@@ -54,17 +50,23 @@ function App () {
 }
 ```
 
-<br />
-<br />
-<br />demo above can be run locally with<br />
+## Upgrading to 1.0
+
+- Applications need React and React DOM 19.2 or newer in the 19.x line, plus styled-components 6.7 or newer in the 6.x line.
+- The package ships as ESM. Import public components and types from `pivot-chart`. Command-line tooling requires Node.js 22.12 or newer.
+- Use `createRoot` at the application entry point and enable the automatic JSX transform.
+
+## Local development
 
 ```bash
-# init development environment
-yarn workspace react-pivot-table initenv
-# start dev server
-yarn workspace react-pivot-table dev
+npm ci
+npm run dev
+npm run typecheck
+npm run build
+npm run build:demo
 ```
 
+Open `http://localhost:1996` for the development demo. The library builds to `packages/react-pivot-table/build`, and the demo builds to `packages/react-pivot-table/dist`. Run `npm run preview` to serve the built demo.
 
 <a name="API"></a>
 ## API
@@ -106,11 +108,12 @@ common interface are those used in both async pivot table and sync pivot table.
 <br />
 example:
 
-```javascript
-import React, { useEffect, useState, useMemo } from 'react';
-import ReactDOM from 'react-dom';
+```tsx
+import { useState, useMemo } from 'react';
+import { createRoot } from 'react-dom/client';
 import { getTitanicData } from './mock';
-import { ToolBar, PivotChart, DragableFields, Aggregators, DataSource, VisType, DraggableFieldState } from '../src/index';
+import { ToolBar, PivotChart, DragableFields, Aggregators } from 'pivot-chart';
+import type { AggNodeConfig, DraggableFieldState, VisType } from 'pivot-chart';
 
 const { dataSource, dimensions, measures } = getTitanicData();
 const fields = dimensions.concat(measures).map(f => ({ id: f, name: f }));
@@ -123,24 +126,26 @@ const initDraggableState: DraggableFieldState = {
 };
 
 function App () {
-  const [data, setData] = useState<DataSource>([]);
   const [fstate, setFstate] = useState<DraggableFieldState>(initDraggableState)
   const [visType, setVisType] = useState<VisType>('number');
-  useEffect(() => {
-    setData(dataSource);
-  }, [])
+  const [aggNodeConfig, setAggNodeConfig] = useState<AggNodeConfig>({ row: false, column: false });
   const measures = useMemo(() => fstate['measures'].map(f => ({
     ...f,
     aggregator: Aggregators[(f.aggName || 'sum') as keyof typeof Aggregators]
   })), [fstate['measures']]);
   return <div>
     <DragableFields onStateChange={(state) => {setFstate(state)}} fields={fields} />
-    <ToolBar visType={visType} onVisTypeChange={(type) => { setVisType(type) }} />
-    <PivotChart visType={visType} dataSource={data} rows={fstate['rows']} columns={fstate['columns']} measures={measures} />
+    <ToolBar
+      visType={visType}
+      onVisTypeChange={setVisType}
+      showAggregatedNode={aggNodeConfig}
+      onShowAggNodeChange={setAggNodeConfig}
+    />
+    <PivotChart visType={visType} dataSource={dataSource} rows={fstate['rows']} columns={fstate['columns']} measures={measures} showAggregatedNode={aggNodeConfig} />
   </div>
 }
 
-ReactDOM.render(<App />, document.getElementById('root'))
+createRoot(document.getElementById('root')!).render(<App />);
 ```
 
 <a name="8ppwU"></a>
@@ -153,44 +158,56 @@ ReactDOM.render(<App />, document.getElementById('root'))
 
 
 
-```javascript
-function AsyncApp () {
-  
-  const [data, setData] = useState<DataSource>([]);
-  const [fields, setFields] = useState<Field[]>([]);
-  const [fstate, setFstate] = useState<DraggableFieldState>(initDraggableState)
+```tsx
+import { useCallback, useMemo, useState } from 'react';
+import { Aggregators, AsyncPivotChart, DragableFields, ToolBar } from 'pivot-chart';
+import type { AggNodeConfig, DraggableFieldState, Utils, VisType } from 'pivot-chart';
+import { getTitanicData } from './mock';
+import { TitanicCubeService } from './service';
+
+const { dimensions, measures: measureFields } = getTitanicData();
+const fields = [...dimensions, ...measureFields].map(id => ({ id, name: id }));
+
+function AsyncApp() {
+  const [fieldState, setFieldState] = useState<DraggableFieldState>({
+    fields: [],
+    rows: [],
+    columns: [],
+    measures: [],
+  });
   const [visType, setVisType] = useState<VisType>('number');
-  useEffect(() => {
-    const { dataSource, dimensions, measures } = getTitanicData();
-    setData(dataSource);
-    const fs: Field[] = [...dimensions, ...measures].map((f: string) => ({ id: f, name: f }));
-    setFields(fs);
-  }, [])
-  const measures = useMemo(() => fstate['measures'].map(f => ({
-    ...f,
-    aggregator: Aggregators[(f.aggName || 'sum') as keyof typeof Aggregators],
+  const [aggNodeConfig, setAggNodeConfig] = useState<AggNodeConfig>({ row: false, column: false });
+  const measures = useMemo(() => fieldState.measures.map(field => ({
+    ...field,
+    aggregator: Aggregators[(field.aggName || 'sum') as keyof typeof Aggregators],
     minWidth: 100,
-    formatter: f.id === 'Survived' && ((val: any) => `${val} *`)
-  })), [fstate['measures']]);
-  const cubeQuery = useCallback(async (path: QueryPath, meas: string[]) => {
-    const ops = measures.filter(m => meas.includes(m.id)).map(m => m.aggName || 'sum');
-    return TitanicCubeService(path.map(p => p.dimCode), meas, ops);
-  }, [measures])
-  return <div>
-    <DragableFields onStateChange={(state) => {setFstate(state)}} fields={fields} />
-    <ToolBar visType={visType} onVisTypeChange={(type) => { setVisType(type) }} />
-    <AsyncPivotChart
-      visType={visType}
-      rows={fstate['rows']}
-      columns={fstate['columns']}
-      async
-      defaultExpandedDepth={{
-        rowDepth: 20,
-        columnDepth: 20
-      }}
-      cubeQuery={cubeQuery}
-      measures={measures} />
-  </div>
+    formatter: field.id === 'Survived' ? (value: number | undefined) => `${value} *` : undefined,
+  })), [fieldState.measures]);
+  const cubeQuery = useCallback((path: Utils.QueryPath, measureIds: string[]) => {
+    const ops = measureIds.map(id => measures.find(measure => measure.id === id)?.aggName || 'sum');
+    return TitanicCubeService(path.map(node => node.dimCode), measureIds, ops);
+  }, [measures]);
+
+  return (
+    <div>
+      <DragableFields onStateChange={setFieldState} fields={fields} />
+      <ToolBar
+        visType={visType}
+        onVisTypeChange={setVisType}
+        showAggregatedNode={aggNodeConfig}
+        onShowAggNodeChange={setAggNodeConfig}
+      />
+      <AsyncPivotChart
+        visType={visType}
+        rows={fieldState.rows}
+        columns={fieldState.columns}
+        defaultExpandedDepth={{ rowDepth: 20, columnDepth: 20 }}
+        showAggregatedNode={aggNodeConfig}
+        cubeQuery={cubeQuery}
+        measures={measures}
+      />
+    </div>
+  );
 }
 ```
 
@@ -242,11 +259,12 @@ const THEME_CONFIG: ThemeConfig = {
 ```
 
 
-```javascript
-import React, { useEffect, useState, useMemo } from 'react';
-import ReactDOM from 'react-dom';
+```tsx
+import { useState, useMemo } from 'react';
+import { createRoot } from 'react-dom/client';
 import { getTitanicData } from './mock';
-import { ToolBar, PivotChart, DragableFields, Aggregators, DataSource, VisType, DraggableFieldState, Theme } from '../src/index';
+import { ToolBar, PivotChart, DragableFields, Aggregators, Theme } from 'pivot-chart';
+import type { AggNodeConfig, DraggableFieldState, VisType } from 'pivot-chart';
 
 const { dataSource, dimensions, measures } = getTitanicData();
 const fields = dimensions.concat(measures).map(f => ({ id: f, name: f }));
@@ -269,24 +287,26 @@ Theme.registerTheme({
 })
 
 function App () {
-  const [data, setData] = useState<DataSource>([]);
   const [fstate, setFstate] = useState<DraggableFieldState>(initDraggableState)
   const [visType, setVisType] = useState<VisType>('number');
-  useEffect(() => {
-    setData(dataSource);
-  }, [])
+  const [aggNodeConfig, setAggNodeConfig] = useState<AggNodeConfig>({ row: false, column: false });
   const measures = useMemo(() => fstate['measures'].map(f => ({
     ...f,
     aggregator: Aggregators[(f.aggName || 'sum') as keyof typeof Aggregators]
   })), [fstate['measures']]);
   return <div>
     <DragableFields onStateChange={(state) => {setFstate(state)}} fields={fields} />
-    <ToolBar visType={visType} onVisTypeChange={(type) => { setVisType(type) }} />
-    <PivotChart visType={visType} dataSource={data} rows={fstate['rows']} columns={fstate['columns']} measures={measures} />
+    <ToolBar
+      visType={visType}
+      onVisTypeChange={setVisType}
+      showAggregatedNode={aggNodeConfig}
+      onShowAggNodeChange={setAggNodeConfig}
+    />
+    <PivotChart visType={visType} dataSource={dataSource} rows={fstate['rows']} columns={fstate['columns']} measures={measures} showAggregatedNode={aggNodeConfig} />
   </div>
 }
 
-ReactDOM.render(<App />, document.getElementById('root'))
+createRoot(document.getElementById('root')!).render(<App />);
 ```
 
 <a name="OPzwK"></a>

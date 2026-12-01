@@ -1,15 +1,17 @@
-import React, { useMemo, useRef, useState, useEffect } from 'react';
-import { DataSource, NestTree, Field, DimensionArea, PivotBaseProps } from './common';
+import { useMemo, useState } from 'react';
+import { DimensionArea, type DataSource, type NestTree, type Field, type PivotBaseProps } from './common.js';
 import { createCube, sum } from 'cube-core';
-import { momentCube } from 'cube-core/built/core';
-import LeftNestGrid from './leftNestGrid';
-import TopNestGrid from './topNestGrid';
-import CrossTable from './crossTable';
-import { getPureNestTree, getCossMatrix, getNestFields, QueryPath } from './utils';
-import { StyledTable } from './components/styledTable';
-import { getTheme } from './theme';
+import type { momentCube } from 'cube-core/built/core/index.js';
+import LeftNestGrid from './leftNestGrid.js';
+import TopNestGrid from './topNestGrid.js';
+import CrossTable from './crossTable.js';
+import { getPureNestTree, getCossMatrix, getNestFields } from './utils.js';
+import { StyledTable } from './components/styledTable.js';
+import { getTheme } from './theme.js';
 
 const theme = getTheme();
+const emptyFields: Field[] = [];
+const emptyDataSource: DataSource = [];
 
 interface PivotChartProps extends PivotBaseProps {
   dataSource: DataSource
@@ -20,12 +22,12 @@ function useMetaTransform(rowList: Field[], columnList: Field[], measureList: Fi
   const measures = useMemo<string[]>(() => measureList.map(f => f.id), [measureList])
   return { rows, columns, measures }
 }
-const PivotChart: React.FC<PivotChartProps> = props => {
+const PivotChart = (props: PivotChartProps) => {
   const {
-    rows: rowList = [],
-    columns: columnList = [],
-    measures: measureList = [],
-    dataSource = [],
+    rows: rowList = emptyFields,
+    columns: columnList = emptyFields,
+    measures: measureList = emptyFields,
+    dataSource = emptyDataSource,
     visType = 'number',
     defaultExpandedDepth = {
       rowDepth: 0,
@@ -40,7 +42,6 @@ const PivotChart: React.FC<PivotChartProps> = props => {
     rowDepth: defaultRowDepth = 1,
     columnDepth: defaultColumnDepth = 1
   } = defaultExpandedDepth;
-  const cubeRef = useRef<momentCube>();
   const [emptyGridHeight, setEmptyGridHeight] = useState<number>(0);
   const [rowLPList, setRowLPList] = useState<string[][]>([]);
   const [columnLPList, setColumnLPList] = useState<string[][]>([]);
@@ -55,18 +56,16 @@ const PivotChart: React.FC<PivotChartProps> = props => {
     return getNestFields(visType, rowList, columnList, measureList)
   }, [rowList, columnList, measureList, visType]);
 
-  useEffect(() => {
-    cubeRef.current = createCube({
+  const cube = useMemo(() =>
+    createCube({
       type: 'moment',
       factTable: dataSource,
       dimensions: [...rows, ...columns],
       measures,
       aggFunc: sum
-    }) as momentCube;
-  }, [dataSource, rows, columns, measures])
-
-  // {rows, columns, dimsInVis} = getNestDimensions(visType)
-  // getCell(path.concat(dimsInVis))
+    }) as momentCube,
+    [dataSource, rows, columns, measures]
+  );
 
   const leftNestTree = useMemo<NestTree>(() => {
     return getPureNestTree(dataSource, nestRows.map(r => r.id));
@@ -76,8 +75,8 @@ const PivotChart: React.FC<PivotChartProps> = props => {
   }, [dataSource, nestColumns]);
 
   const crossMatrix = useMemo(() => {
-    return getCossMatrix(visType, cubeRef.current, rowLPList, columnLPList, rows, columns, measureList, dimensionsInView.map(d => d.id));
-  }, [dataSource, rows, columns, measures, rowLPList, columnLPList, visType])
+    return getCossMatrix(visType, cube, rowLPList, columnLPList, rows, columns, measureList, dimensionsInView.map(d => d.id));
+  }, [cube, rows, columns, measureList, dimensionsInView, rowLPList, columnLPList, visType]);
   return (
     <div
       style={{ border: `1px solid ${theme.table.borderColor}`, overflowX: "auto" }}

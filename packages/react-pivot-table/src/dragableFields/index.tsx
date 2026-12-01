@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { DragDropContext, Droppable, Draggable, DropResult, ResponderProvided } from 'react-beautiful-dnd';
-import styled from 'styled-components';
-import { Field } from '../common';
-import Select, { Option } from './select';
-import produce from 'immer';
+import { useState, useEffect, useEffectEvent, type ReactNode } from 'react';
+import { DragDropContext, Droppable, Draggable, type DropResult } from '@hello-pangea/dnd';
+import { styled } from 'styled-components';
+import type { Field } from '../common.js';
+import Select, { type Option } from './select.js';
 
 const RootContainer = styled.div`
   font-size: 12px;
@@ -32,7 +31,7 @@ const FieldListSegment = styled.div`
   }
   div.fl-container {
     flex-grow: 10;
-    overflow: auto;
+    min-width: 0;
   }
 `;
 
@@ -51,13 +50,13 @@ const aggregatorList: Option[] = [
   }
 ]
 
-const FieldListContainer: React.FC<{name: string}> = props => {
+const FieldListContainer = ({ name, children }: { name: string; children: ReactNode }) => {
   return <FieldListSegment>
     <div className="fl-header">
-      <h4>{props.name}</h4>
+      <h4>{name}</h4>
     </div>
     <div className="fl-container">
-      { props.children }
+      {children}
     </div>
   </FieldListSegment>;
 }
@@ -91,33 +90,26 @@ const initDraggableState: DraggableFieldState = {
 
 const draggableStateKeys = Object.keys(initDraggableState) as Array<keyof DraggableFieldState>;
 
-function reorder (list: any[], originalIndex: number, targetIndex: number): any[] {
+function reorder (list: Field[], originalIndex: number, targetIndex: number): Field[] {
   const nextList = [...list];
   nextList.splice(originalIndex, 1);
   nextList.splice(targetIndex, 0, list[originalIndex]);
   return nextList;
 }
-interface movedLists {
-  originList: any[];
-  targetList: any[];
-}
-function move (originalList: any[], originIndex: number, targetList: any[], targetIndex: number): movedLists {
-  let newOriginalList = [...originalList];
-  let [removed] = newOriginalList.splice(originIndex, 1);
-  let newTargetList = [...targetList];
+function move (originalList: Field[], originIndex: number, targetList: Field[], targetIndex: number) {
+  const newOriginalList = [...originalList];
+  const [removed] = newOriginalList.splice(originIndex, 1);
+  const newTargetList = [...targetList];
   newTargetList.splice(targetIndex, 0, removed);
   return {
     originList: newOriginalList,
     targetList: newTargetList
   }
 }
-const DraggableFields: React.FC<DraggableFieldsProps> = props => {
-  const { fields = [], onStateChange } = props;
-  const [state, setState] = useState<DraggableFieldState>({
-    fields: [],
-    rows: [],
-    columns: [],
-    measures: []
+const DraggableFields = ({ fields = initDraggableState.fields, onStateChange }: DraggableFieldsProps) => {
+  const [state, setState] = useState(initDraggableState);
+  const notifyStateChange = useEffectEvent((nextState: DraggableFieldState) => {
+    onStateChange?.(nextState);
   });
   useEffect(() => {
     setState({
@@ -128,19 +120,17 @@ const DraggableFields: React.FC<DraggableFieldsProps> = props => {
     });
   }, [fields])
   useEffect(() => {
-    if (onStateChange) {
-      onStateChange(state);
-    }
+    notifyStateChange(state);
   }, [state])
-  const onDragEnd = useCallback((result: DropResult, provided: ResponderProvided) => {
-    if (!result.destination) {
+  function onDragEnd({ source, destination }: DropResult) {
+    if (!destination) {
       return;
     }
-    if (result.destination.droppableId === result.source.droppableId) {
-      if (result.destination.index === result.source.index) return;
+    if (destination.droppableId === source.droppableId) {
+      if (destination.index === source.index) return;
       setState(state => {
-        let listKey = (result.destination.droppableId as keyof DraggableFieldState);
-        let newList = reorder(state[listKey], result.source.index, result.destination.index);
+        const listKey = destination.droppableId as keyof DraggableFieldState;
+        const newList = reorder(state[listKey], source.index, destination.index);
         return {
           ...state,
           [listKey]: newList
@@ -148,9 +138,9 @@ const DraggableFields: React.FC<DraggableFieldsProps> = props => {
       })
     } else {
       setState(state => {
-        let sourceKey = result.source.droppableId as keyof DraggableFieldState;
-        let targetKey = result.destination.droppableId as keyof DraggableFieldState;
-        let { originList, targetList } = move(state[sourceKey], result.source.index, state[targetKey], result.destination.index);
+        const sourceKey = source.droppableId as keyof DraggableFieldState;
+        const targetKey = destination.droppableId as keyof DraggableFieldState;
+        const { originList, targetList } = move(state[sourceKey], source.index, state[targetKey], destination.index);
         return {
           ...state,
           [sourceKey]: originList,
@@ -158,20 +148,20 @@ const DraggableFields: React.FC<DraggableFieldsProps> = props => {
         }
       })
     }
-  }, [setState]);
+  }
   return <RootContainer>
     <DragDropContext onDragEnd={onDragEnd}>
       {
         draggableStateKeys.map(dkey => <FieldListContainer name={dkey} key={dkey}>
           <Droppable droppableId={dkey} direction="horizontal">
             {
-              (provided, snapshot) => <FieldsContainer  
-                  {...provided.droppableProps}
-                  ref={provided.innerRef}
+              (droppable) => <FieldsContainer
+                  {...droppable.droppableProps}
+                  ref={droppable.innerRef}
                 >
                 {
                   state[dkey].map((f, index) => <Draggable key={f.id} draggableId={f.id} index={index}>
-                  {(provided, snapshot) => (
+                  {(provided) => (
                     <FieldLabel
                       ref={provided.innerRef}
                       {...provided.draggableProps}
@@ -181,14 +171,14 @@ const DraggableFields: React.FC<DraggableFieldsProps> = props => {
                       {
                         dkey === 'measures' && <Select
                           options={aggregatorList}
-                          value={f.aggName}
+                          value={f.aggName ?? 'sum'}
                           onChange={(value) => {
-                            setState(state => {
-                              const nextState = produce<DraggableFieldState>(state, draft => {
-                                draft[dkey][index].aggName = value
-                              });
-                              return nextState;
-                            })
+                            setState(state => ({
+                              ...state,
+                              measures: state.measures.map(field =>
+                                field.id === f.id ? { ...field, aggName: value } : field
+                              )
+                            }));
                           }}
                           />
                       }
@@ -196,6 +186,7 @@ const DraggableFields: React.FC<DraggableFieldsProps> = props => {
                   )}
                 </Draggable>)
                 }
+                {droppable.placeholder}
               </FieldsContainer>
             }
           </Droppable>

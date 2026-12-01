@@ -1,4 +1,4 @@
-import { AggFC } from 'cube-core/built/types';
+import type { AggFC } from 'cube-core/built/types.js';
 
 export interface Record {
   [key: string]: any
@@ -39,7 +39,7 @@ export interface Measure extends Field {
 }
 
 export type VisType = 'number' | 'bar' | 'line' | 'scatter';
-export {
+export type {
   AggFC
 }
 

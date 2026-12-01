@@ -1,5 +1,5 @@
-import { DataSource, Record } from "../src/common";
-import titanic from './titanic.json';
+import type { DataSource, Record } from '../src/index.js';
+import titanic from './titanic.json' with { type: 'json' };
 
 interface DataDemo {
   dataSource: DataSource;

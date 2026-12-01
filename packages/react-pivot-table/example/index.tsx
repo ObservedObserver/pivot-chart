@@ -1,35 +1,40 @@
-import React, { useState } from 'react';
-import ReactDOM from 'react-dom';
-import AsyncApp from './async';
-import SyncApp from './sync';
+import { StrictMode, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import AsyncApp from './async.js';
+import SyncApp from './sync.js';
 
-function App () {
-  const [pageIndex, setPageIndex] = useState(0);
-  return <div>
+function App() {
+  const [page, setPage] = useState<'sync' | 'async'>('sync');
+
+  return (
+    <div>
       <div className="ui top attached tabular menu">
-        <div className={`${pageIndex === 0 && 'active'} item`} onClick={() => {
-          setPageIndex(0);
-        }}>Sync Pivot Table</div>
-        <div className={`${pageIndex === 1 && 'active'} item`} onClick={() => {
-          setPageIndex(1);
-        }}>Async Pivot Table (WIP)</div>
+        <div className={page === 'sync' ? 'active item' : 'item'} onClick={() => setPage('sync')}>
+          Sync Pivot Table
+        </div>
+        <div className={page === 'async' ? 'active item' : 'item'} onClick={() => setPage('async')}>
+          Async Pivot Table (WIP)
+        </div>
       </div>
       <div className="ui bottom attached active tab segment">
-        {
-          pageIndex === 1 && <AsyncApp />
-        }
-        {
-          pageIndex === 0 && <SyncApp />
-        }
+        {page === 'sync' ? <SyncApp /> : <AsyncApp />}
+      </div>
+      <div className="ui teal segment">
+        <h3 className="ui header">Notes</h3>
+        <ul>
+          <li>Fields are columns in the original dataset.</li>
+          <li>Measures are values to aggregate in the pivot table.</li>
+        </ul>
+      </div>
     </div>
-    <div className="ui teal segment">
-      <h3 className="ui header">Notes</h3>
-      <ul>
-        <li>fields: vars/columns in original datasets.</li>
-        <li>measures: values to be aggregated in pivot table</li>
-      </ul>
-    </div>
-  </div>
+  );
 }
 
-ReactDOM.render(<App />, document.getElementById('root'));
+const container = document.getElementById('root');
+if (!container) throw new Error('The demo root element is missing.');
+
+createRoot(container).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

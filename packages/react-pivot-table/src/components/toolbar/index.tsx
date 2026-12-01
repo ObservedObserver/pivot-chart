@@ -1,6 +1,6 @@
-import React, { useState, useCallback } from 'react';
-import { VisType, DimensionArea, AggNodeConfig } from '../../common';
-import styled from 'styled-components';
+import type { ChangeEvent } from 'react';
+import { DimensionArea, type AggNodeConfig, type VisType } from '../../common.js';
+import { styled } from 'styled-components';
 
 const visTypeList: VisType[] = ['number', 'bar', 'line', 'scatter'];
 
@@ -20,16 +20,17 @@ const ToolBarContainer = styled.div`
   }
 `;
 
-const ToolBar: React.FC<ToolBarProps> = props => {
+const ToolBar = (props: ToolBarProps) => {
   const { visType, onVisTypeChange, showAggregatedNode, onShowAggNodeChange } = props;
 
-  const checkboxHandler = useCallback((e) => {
-    let value = {
+  function checkboxHandler(e: ChangeEvent<HTMLInputElement>) {
+    const { name, checked } = e.currentTarget;
+    const value = {
       ...showAggregatedNode,
-      [e.target.name as string]: e.target.checked
+      [name]: checked
     };
     onShowAggNodeChange(value);
-  }, [onShowAggNodeChange, showAggregatedNode])
+  }
 
   return <ToolBarContainer>
     <div className="item">

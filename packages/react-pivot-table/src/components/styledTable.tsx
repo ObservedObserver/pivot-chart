@@ -1,5 +1,5 @@
-import styled from 'styled-components';
-import { getTheme } from '../theme';
+import { styled } from 'styled-components';
+import { getTheme } from '../theme.js';
 const theme = getTheme();
 export const StyledTable = styled.table`
   border-collapse: collapse;
@@ -13,27 +13,27 @@ export const StyledTable = styled.table`
       vertical-align:middle;
       font-weight: 300;
       font-size: 12px;
-      color: ${porps => theme.table.color};
-      border: solid 1px ${props => theme.table.borderColor};
+      color: ${() => theme.table.color};
+      border: solid 1px ${() => theme.table.borderColor};
       text-align: right;
       box-sizing: content-box;
     }
   }
   thead {
-    background-color: ${props => theme.table.thead.backgroundColor};
+    background-color: ${() => theme.table.thead.backgroundColor};
     th {
       border: 1px solid #333;
       padding: 8px;
       text-align: left;
       font-weight: 400;
       font-size: 12px;
-      color: ${props => theme.table.thead.color};
+      color: ${() => theme.table.thead.color};
       white-space: nowrap;
-      border: solid 1px ${props => theme.table.borderColor};
+      border: solid 1px ${() => theme.table.borderColor};
       box-sizing: content-box;
     }
     th.highlight {
-      background-color: ${props => theme.table.highlightBGColor};
+      background-color: ${() => theme.table.highlightBGColor};
     }
   }
   thead.vis {

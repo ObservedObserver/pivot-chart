@@ -1,10 +1,9 @@
-import React from 'react';
 interface ExpandButtonProps {
   type: 'plus' | 'minus';
   width?: number;
 }
 
-const ExpandButton: React.FC<ExpandButtonProps> = props => {
+const ExpandButton = (props: ExpandButtonProps) => {
   const { type, width = 12 } = props;
   return <svg style={{ cursor: 'pointer', display: 'inline' }} strokeWidth="1" fill="none" viewBox="0 0 12 12" stroke="currentColor" width={width}>
     <circle cx="6" cy="6" r="5"></circle>

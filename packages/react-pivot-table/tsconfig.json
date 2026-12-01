@@ -1,19 +1,20 @@
 {
   "compilerOptions": {
+    "rootDir": "./src",
     "outDir": "./build/",
+    "strict": false,
     "noImplicitAny": true,
-    "module": "esnext",
-    "lib": ["esnext.array", "es2019", "dom", "es6"],
-    "target": "es5",
-    "jsx": "react",
+    "module": "NodeNext",
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "verbatimModuleSyntax": true,
     "sourceMap": true,
+    "inlineSources": true,
     "declaration": true,
-    "esModuleInterop": true,
-    "moduleResolution": "node",
-    "downlevelIteration": true,
-    "resolveJsonModule": true,
+    "noEmitOnError": true,
+    "types": [],
     "skipLibCheck": true
   },
-  "exclude": [ "node_modules", "functions" ],
   "include": ["src"]
 }

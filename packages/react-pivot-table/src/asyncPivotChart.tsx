@@ -1,19 +1,15 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { DataSource, NestTree, Record, Filter, DimensionArea, PivotBaseProps, Measure } from './common';
-import LeftNestGrid from './leftNestGrid';
-import TopNestGrid from './topNestGrid';
-import CrossTable from './crossTable';
-import {
-  useNestFields,
-  QueryPath,
-  AsyncCacheCube,
-  cmpFunc
-} from "./utils";
-import { StyledTable } from './components/styledTable';
-import { getTheme } from './theme';
+import { useMemo, useState, useEffect, useEffectEvent } from 'react';
+import { DimensionArea, type DataSource, type NestTree, type Record, type Filter, type PivotBaseProps, type Field } from './common.js';
+import LeftNestGrid from './leftNestGrid.js';
+import TopNestGrid from './topNestGrid.js';
+import CrossTable from './crossTable.js';
+import { useNestFields, AsyncCacheCube, type QueryPath, type cmpFunc } from './utils.js';
+import { StyledTable } from './components/styledTable.js';
+import { getTheme } from './theme.js';
 
 const theme = getTheme();
-
+const emptyNestTree: NestTree = { id: theme.root.label };
+const emptyFields: Field[] = [];
 
 interface AsyncPivotChartProps extends PivotBaseProps {
   cubeQuery: (path: QueryPath, measures: string[]) => Promise<DataSource>;
@@ -24,11 +20,17 @@ interface AsyncPivotChartProps extends PivotBaseProps {
   highlightPathList?: any[][];
 }
 
-const AsyncPivotChart: React.FC<AsyncPivotChartProps> = props => {
+interface ExpandedGrid {
+  sourceTree: NestTree;
+  expandedTree: NestTree;
+  paths: string[][];
+}
+
+const AsyncPivotChart = (props: AsyncPivotChartProps) => {
   const {
-    rows = [],
-    columns = [],
-    measures = [],
+    rows = emptyFields,
+    columns = emptyFields,
+    measures = emptyFields,
     visType = 'number',
     defaultExpandedDepth = {
       rowDepth: 0,
@@ -43,38 +45,16 @@ const AsyncPivotChart: React.FC<AsyncPivotChartProps> = props => {
     },
     onNestTreeChange,
     cubeRef,
-    highlightPathList = []
+    highlightPathList
   } = props;
   const {
     rowDepth: defaultRowDepth = 1,
     columnDepth: defaultColumnDepth = 1
   } = defaultExpandedDepth;
-  const asyncCubeRef = useRef<AsyncCacheCube>();
-  // todo: use rxjs to handle complex async request problem
-  const requestIndex = useRef<{left: number;top: number; matrix: number}>({
-    left: 0,
-    top: 0,
-    matrix: 0
-  });
-  const bothUpdateFlag = useRef<{
-    left: boolean;
-    top: boolean;
-    leftCache: string[][];
-    topCache: string[][]
-  }>({
-    left: true,
-    top: true,
-    leftCache: [],
-    topCache: []
-  });
-  const [emptyGridHeight, setEmptyGridHeight] = useState<number>(0);
-  const [rowLPList, setRowLPList] = useState<string[][]>([]);
-  const [columnLPList, setColumnLPList] = useState<string[][]>([]);
-  const [leftNestTree, setLeftNestTree] = useState<NestTree>({ id: 'root' });
-  const [topNestTree, setTopNestTree] = useState<NestTree>({ id: 'root' });
-  const [crossMatrix, setCrossMatrix] = useState<Record[][] | Record[][][]>([]);
-  const expandedNestTrees = useRef<{left: NestTree; top: NestTree}>({ left: null, top: null });
-
+  const [emptyGridHeight, setEmptyGridHeight] = useState(0);
+  const [expandedRows, setExpandedRows] = useState<ExpandedGrid>();
+  const [expandedColumns, setExpandedColumns] = useState<ExpandedGrid>();
+  const [crossMatrix, setCrossMatrix] = useState<(Record | Record[])[][]>([]);
   const {
     nestRows,
     nestColumns,
@@ -82,51 +62,60 @@ const AsyncPivotChart: React.FC<AsyncPivotChartProps> = props => {
     facetMeasures,
     viewMeasures
   } = useNestFields(visType, rows, columns, measures);
-  useEffect(() => {
-    asyncCubeRef.current = new AsyncCacheCube({
-      asyncCubeQuery: cubeQuery,
-      cmp: dimensionCompare
-    })
-    if (cubeRef) {
-      cubeRef.current = asyncCubeRef.current
-    }
-  }, [cubeQuery, dimensionCompare])
+
+  const asyncCube = useMemo(() => new AsyncCacheCube({
+    asyncCubeQuery: cubeQuery,
+    cmp: dimensionCompare
+  }), [cubeQuery, dimensionCompare]);
+  const treeRequest = useMemo(() => ({ asyncCube, nestRows, nestColumns, branchFilters }),
+    [asyncCube, nestRows, nestColumns, branchFilters]);
+  const [resolvedTrees, setResolvedTrees] = useState<{
+    request: typeof treeRequest;
+    left: NestTree;
+    top: NestTree;
+  }>();
+  const trees = resolvedTrees?.request === treeRequest ? resolvedTrees : undefined;
+  const leftNestTree = trees?.left ?? emptyNestTree;
+  const topNestTree = trees?.top ?? emptyNestTree;
+  const notifyNestTreeChange = useEffectEvent((left: NestTree, top: NestTree) => {
+    onNestTreeChange?.(left, top);
+  });
 
   useEffect(() => {
-    requestIndex.current.left++;
-    requestIndex.current.top++;
-    let topId = requestIndex.current.top;
-    let leftId = requestIndex.current.left;
+    if (!cubeRef) return;
+    cubeRef.current = asyncCube;
+    return () => {
+      if (cubeRef.current === asyncCube) cubeRef.current = undefined;
+    };
+  }, [asyncCube, cubeRef]);
+
+  useEffect(() => {
+    let ignore = false;
+    const { asyncCube, nestRows, nestColumns, branchFilters } = treeRequest;
     Promise.all([
-      asyncCubeRef.current.getCuboidNestTree(nestRows, branchFilters),
-      asyncCubeRef.current.getCuboidNestTree(nestColumns, branchFilters)
-    ]).then(trees => {
-      const [leftTree, topTree] = trees;
-      bothUpdateFlag.current.left = false;
-      bothUpdateFlag.current.top = false;
-      if (leftId === requestIndex.current.left) {
-        setLeftNestTree(leftTree);
-      }
-      if (topId === requestIndex.current.top) {
-        setTopNestTree(topTree);
-      }
+      asyncCube.getCuboidNestTree(nestRows, branchFilters),
+      asyncCube.getCuboidNestTree(nestColumns, branchFilters)
+    ]).then(([left, top]) => {
+      if (!ignore) setResolvedTrees({ request: treeRequest, left, top });
+    }, error => {
+      if (!ignore) console.error('Failed to load pivot headers', error);
     });
-  }, [nestRows, nestColumns, branchFilters]);
+    return () => { ignore = true; };
+  }, [treeRequest]);
 
   useEffect(() => {
-    if (bothUpdateFlag.current.left && bothUpdateFlag.current.top) {
-      requestIndex.current.matrix++;
-      let id = requestIndex.current.matrix;
-      asyncCubeRef.current.requestCossMatrix(visType, bothUpdateFlag.current.leftCache, bothUpdateFlag.current.topCache, rows, columns, measures, dimensionsInView).then(matrix => {
-        if (requestIndex.current.matrix === id) {
-          setCrossMatrix(matrix);
-          if (onNestTreeChange && expandedNestTrees.current.left && expandedNestTrees.current.top) {
-            onNestTreeChange(expandedNestTrees.current.left, expandedNestTrees.current.top);
-          }
-        }
-      })
-    }
-  }, [measures, rowLPList, columnLPList, visType])
+    if (!trees || expandedRows?.sourceTree !== trees.left || expandedColumns?.sourceTree !== trees.top) return;
+
+    let ignore = false;
+    asyncCube.requestCossMatrix(visType, expandedRows.paths, expandedColumns.paths, rows, columns, measures, dimensionsInView).then(matrix => {
+      if (ignore) return;
+      setCrossMatrix(matrix);
+      notifyNestTreeChange(expandedRows.expandedTree, expandedColumns.expandedTree);
+    }, error => {
+      if (!ignore) console.error('Failed to load pivot cells', error);
+    });
+    return () => { ignore = true; };
+  }, [asyncCube, trees, expandedRows, expandedColumns, rows, columns, measures, dimensionsInView, visType]);
   return (
     <div
       style={{ border: `1px solid ${theme.table.borderColor}`, overflow: 'auto' }}
@@ -141,11 +130,8 @@ const AsyncPivotChart: React.FC<AsyncPivotChartProps> = props => {
             visType={visType}
             depth={nestRows.length}
             data={leftNestTree}
-            onExpandChange={(lpList, tree) => {
-              bothUpdateFlag.current.left = true;
-              bothUpdateFlag.current.leftCache = lpList;
-              setRowLPList(lpList);
-              expandedNestTrees.current.left = tree;
+            onExpandChange={(paths, expandedTree) => {
+              setExpandedRows({ sourceTree: leftNestTree, paths, expandedTree });
             }}
             showAggregatedNode={showAggregatedNode.row}
             highlightPathList={highlightPathList}
@@ -160,11 +146,8 @@ const AsyncPivotChart: React.FC<AsyncPivotChartProps> = props => {
             onSizeChange={(w, h) => {
               setEmptyGridHeight(h);
             }}
-            onExpandChange={(lpList, tree) => {
-              bothUpdateFlag.current.top = true;
-              bothUpdateFlag.current.topCache = lpList;
-              setColumnLPList(lpList);
-              expandedNestTrees.current.top = tree;
+            onExpandChange={(paths, expandedTree) => {
+              setExpandedColumns({ sourceTree: topNestTree, paths, expandedTree });
             }}
             showAggregatedNode={showAggregatedNode.column}
             highlightPathList={highlightPathList}

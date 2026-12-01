@@ -1,26 +1,17 @@
 import { useCallback, useState, useMemo } from 'react';
-import { NestTree, DataSource, Record, Measure, Filter } from './common';
-import produce from 'immer';
 import { sum } from 'cube-core';
-import { momentCube } from 'cube-core/built/core';
-import { Node } from 'cube-core/built/core/momentCube';
-import { VisType, Field } from './common';
-import { getTheme } from './theme';
-import { DynamicCube, Cuboid } from './cube';
+import type { momentCube } from 'cube-core/built/core/index.js';
+import type { Node } from 'cube-core/built/core/momentCube.js';
+import type { NestTree, DataSource, Record, Measure, Filter, VisType, Field } from './common.js';
+import { getTheme } from './theme.js';
+import { DynamicCube } from './cube.js';
+import { toggleNestTreeExpansion } from './nestTree.js';
+
 const theme = getTheme();
 export function useNestTree () {
   let [nestTree, setNestTree] = useState<NestTree>({ id: theme.root.label, path: [] });
   const repaint = useCallback((path: number[]) => {
-    setNestTree(tree => {
-      const newTree = produce(tree, draft => {
-        let node = draft;
-        for (let i of path) {
-          node = node.children[i];
-        }
-        node.expanded = !node.expanded;
-      })
-      return newTree
-    });
+    setNestTree(tree => toggleNestTreeExpansion(tree, path));
   }, [setNestTree]);
   return { nestTree, setNestTree, repaint }
 }
@@ -137,7 +128,7 @@ export function queryCube(cube: momentCube, path: QueryPath, cubeDimensions: str
 }
 
 function queryNode(node: Node, path: QueryPath, depth: number): Node[] {
-  if (depth >= path.length) return [];
+  if (depth >= path.length) return [node];
   const targetMember = path[depth].dimValue;
   const children = [...node.children.entries()];
   if (depth === path.length - 1) {
